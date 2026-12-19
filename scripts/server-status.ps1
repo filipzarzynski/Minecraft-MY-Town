@@ -25,6 +25,27 @@ if ($serverTaskInfo.Ok) {
 $wdTaskInfo = Invoke-SchtasksQueryOrRun -Paths $paths -Mode Query -TaskName $paths.WatchdogTaskName
 $wdTaskStatus = if ($wdTaskInfo.Ok -and ($wdTaskInfo.Output -match '(?m)^Status:\s*(.+)$')) { $Matches[1].Trim() } else { 'Not registered' }
 
+$bkTaskInfo = Invoke-SchtasksQueryOrRun -Paths $paths -Mode Query -TaskName $paths.BackupTaskName
+$bkTaskStatus = 'Unknown'
+$bkTaskLastResult = ''
+if ($bkTaskInfo.Ok) {
+  if ($bkTaskInfo.Output -match '(?m)^Status:\s*(.+)$')      { $bkTaskStatus = $Matches[1].Trim() }
+  if ($bkTaskInfo.Output -match '(?m)^Last Result:\s*(.+)$') { $bkTaskLastResult = $Matches[1].Trim() }
+}
+$lastUploadTime = $null
+$lastUploadAgeHours = $null
+if (Test-Path -LiteralPath $paths.BackupLog) {
+  $lastUploadLine = Get-Content -LiteralPath $paths.BackupLog -ErrorAction SilentlyContinue |
+    Where-Object { $_ -match '^\[(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\].*Uploaded .* successfully\.' } |
+    Select-Object -Last 1
+  if ($lastUploadLine -and ($lastUploadLine -match '^\[(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\]')) {
+    try {
+      $lastUploadTime = [datetime]::ParseExact($Matches[1], 'yyyy-MM-dd HH:mm:ss', $null)
+      $lastUploadAgeHours = [math]::Round(((Get-Date) - $lastUploadTime).TotalHours, 1)
+    } catch { }
+  }
+}
+
 $localSlp = Test-MinecraftSlp -TargetHost '127.0.0.1' -Port 25565 -TimeoutMs 4000
 $rconPlayers = $null
 $playitCmdAddr = $null
@@ -61,6 +82,10 @@ $summary = [ordered]@{
   server_task_status     = $serverTaskStatus
   server_task_last_res   = $serverTaskLastResult
   watchdog_task_status   = $wdTaskStatus
+  backup_task_status     = $bkTaskStatus
+  backup_task_last_res   = $bkTaskLastResult
+  backup_last_upload     = if ($lastUploadTime) { $lastUploadTime.ToString('o') } else { $null }
+  backup_age_hours       = $lastUploadAgeHours
   java_pid               = if ($proc) { $proc.Pid } else { $null }
   java_uptime            = $uptimeStr
   java_working_set_gb    = if ($proc) { $proc.WorkingSetGB } else { $null }
@@ -86,6 +111,11 @@ if ($flag) {
 }
 Write-Host "  Scheduled Task (MC)   : $serverTaskStatus (LastResult=$serverTaskLastResult)"
 Write-Host "  Scheduled Task (WD)   : $wdTaskStatus"
+
+$bkHealthy = ($bkTaskLastResult -eq '0') -and ($null -ne $lastUploadAgeHours) -and ($lastUploadAgeHours -le 36)
+$bkColor = if ($bkHealthy) { 'Green' } elseif ($bkTaskLastResult -ne '0' -and $bkTaskLastResult -ne '') { 'Red' } else { 'Yellow' }
+$bkUploadStr = if ($lastUploadTime) { "$($lastUploadTime.ToString('yyyy-MM-dd HH:mm:ss')) (${lastUploadAgeHours}h ago)" } else { 'Never / unknown' }
+Write-Host "  Backup Health (04:30) : $bkTaskStatus (LastResult=$bkTaskLastResult, LastUpload=$bkUploadStr)" -ForegroundColor $bkColor
 
 if ($proc) {
   Write-Host "  Java Process          : RUNNING (PID=$($proc.Pid), Uptime=$uptimeStr, WorkingSet=$($proc.WorkingSetGB) GB)" -ForegroundColor Green

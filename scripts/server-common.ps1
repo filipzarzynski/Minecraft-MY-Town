@@ -17,8 +17,10 @@ function Get-McPaths {
     TaskPrefix          = $TaskPrefix
     ServerTaskName      = "${TaskPrefix}-Minecraft-Server"
     WatchdogTaskName    = "${TaskPrefix}-Watchdog"
+    BackupTaskName      = "${TaskPrefix}-Daily-Backup"
     AdminDir            = $adminDir
     LogsDir             = $logsDir
+    BackupLog           = Join-Path $adminDir 'backup.log'
     CrashReportsDir     = Join-Path $ServerRoot 'crash-reports'
     WrapperLog          = Join-Path $logsDir 'wrapper.log'
     LatestLog           = Join-Path $logsDir 'latest.log'

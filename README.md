@@ -121,9 +121,12 @@ powershell -ExecutionPolicy Bypass -File .\scripts\bootstrap-server.ps1 -Downloa
 - Compiles `plugins/MYTownGatekeeper.jar` from source via [`scripts/build-gatekeeper.ps1`](scripts/build-gatekeeper.ps1).
 
 ### 3. Authorize Google Drive Backups (`drive.file` scope)
+Create your own Google Cloud **Desktop app** OAuth client (enable the **Google Drive API** and publish the OAuth consent screen to **In production** so refresh tokens don't expire every 7 days) so backups do not rely on `rclone`'s retiring shared `client_id`:
 ```powershell
-rclone config create gdrive drive scope drive.file --config .\admin\rclone.conf
+rclone config create gdrive drive scope=drive.file client_id=<YOUR_CLIENT_ID> client_secret=<YOUR_CLIENT_SECRET> --config .\admin\rclone.conf
 ```
+*(For quick testing only, `rclone config create gdrive drive scope=drive.file --config .\admin\rclone.conf` uses `rclone`'s retiring shared `client_id`.)*
+
 Complete the one-time browser OAuth prompt. Because of `scope = drive.file`, `rclone` can only access files it creates inside `gdrive:MY-Town-Backups`.
 
 ### 4. Tune CPU Affinity & RAM Profile (Optional)
